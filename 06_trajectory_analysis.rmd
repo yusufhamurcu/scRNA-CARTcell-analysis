@@ -1,0 +1,74 @@
+
+```{r}
+library(slingshot)
+library(Seurat)
+
+set.seed(123) 
+t_cells_down <- subset(t_cells, downsample = 1000)
+```
+
+```{r}
+library(Seurat)
+library(SeuratWrappers)
+library(monocle3)
+
+seurat_obj <- t_cells_down
+
+cds <- as.cell_data_set(seurat_obj)
+
+cds <- cluster_cells(cds, reduction_method = "UMAP")
+
+cds <- learn_graph(cds, use_partition = F)
+
+cds <- order_cells(cds)  
+
+seurat_obj$pseudotime <- pseudotime(cds)
+
+plot_cells(cds,
+           color_cells_by = "pseudotime",
+           label_cell_groups = FALSE,
+           label_leaves = TRUE,
+           label_branch_points = TRUE)
+```
+
+```{r}
+counts(cds) <- as(GetAssayData(seurat_obj, assay = "RNA", layer = "counts"), "dgCMatrix")
+
+hvg <- VariableFeatures(seurat_obj)
+
+graph_test_res <- graph_test(cds[hvg, ],
+                         neighbor_graph = "principal_graph",
+                         cores = 1)
+
+graph_test_res <- graph_test(cds, 
+                              neighbor_graph = "principal_graph",
+                              cores = 4)
+
+sig_genes <- graph_test_res %>%
+  filter(q_value < 0.05) %>%
+  arrange(desc(morans_I))
+
+head(sig_genes, 20)
+```
+```{r}
+blacklist <- c("TUBA1B", "TUBB", "TUBB1", "GPX1", "HMGB2", "STMN1",
+               "GP9", "TYROBP", "H2AZ1", "TYMS", "H4C3", "GAPDH",
+               "RRM2", "H2AC6", "PPBP", "UBE2C", "CAVIN2", "GNG11",
+               "NRGN", "MPIG6B", "SPARC", "SLC25A37", "TMEM40")
+
+sig_genes_clean <- graph_test_res %>%
+  filter(q_value < 0.05,
+         morans_I > 0.1,
+         !rownames(.) %in% blacklist) %>%
+  arrange(desc(morans_I))
+
+head(sig_genes_clean, 20)
+
+
+t_genes <- c("NKG7", "PRF1", "CTSW", "CCL5", "CDC20", "CCNB1")
+
+plot_genes_in_pseudotime(cds[t_genes, ],
+                          color_cells_by = "t_cluster",
+                          min_expr = 0.5,
+                          ncol = 2)
+```

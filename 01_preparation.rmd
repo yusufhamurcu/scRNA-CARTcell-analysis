@@ -1,0 +1,122 @@
+
+```{r}
+suppressPackageStartupMessages(library(Seurat))
+suppressPackageStartupMessages(library(BPCells))
+suppressPackageStartupMessages(library(Matrix))
+
+files <- list.files("./GSE197268")
+
+for (i in files){
+  filname <- paste0("./GSE197268/",i)
+  untar(filname,exdir = "./GSE197268")
+  unlink(filname)
+}
+
+
+dir <- list.dirs("./GSE197268")
+dir <- dir[-1] 
+
+for (i in dir){
+  file_dir <- (paste0(i,"/",list.files(i)))
+  for (a in file_dir){
+    if (grepl("*matrix\\.mtx\\.gz",a)){
+      mtx <- as(readMM(a),"dgCMatrix")
+    }
+    if (grepl("*barcodes\\.tsv\\.gz",a)){
+      barcodes <- read.delim(a,header = F)
+    }
+    if (grepl("*features\\.tsv\\.gz",a)){
+      features <- read.delim(a,header = F)
+    }
+  }
+    
+  colnames(mtx) <- barcodes$V1
+  rownames(mtx) <- features$V2 # V1 is ensemble names
+  
+  dir_name <- paste0("./Matrixes/",substr(i,12,nchar(i)))
+  write_matrix_dir(mtx,dir_name)
+}
+```
+
+```{r}
+dir <- list.dirs("./Matrixes")
+dir <- dir[-1]
+
+for (x in dir){
+  obj <- open_matrix_dir(x)
+  obj_name <- substr(x,12,nchar(x))
+  assign(obj_name,obj)
+}
+
+rm(list = ls(pattern = "Patient29")) # Only retreatment patient
+rm(list = ls(pattern = "Patient5")) # Partial Response
+
+
+mtx_list <- lapply(ls(pattern = "Patient"),get)
+data <- do.call(cbind, mtx_list)
+
+rm(list = ls(pattern = "Patient"))
+
+
+asy <- c()
+for (i in data@matrix_list){
+  a <- basename(i@dir)
+  b <- ncol(i)
+  asy <- c(asy, rep(a,b))
+  }
+
+a <- strsplit(asy,"-")
+ids <- unlist(lapply(a,function(x) x[[1]]))
+types <- unlist(lapply(a, function(x) paste(x[2:length(x)],collapse = "-")))
+```
+```{r}
+data <- CreateSeuratObject(data)
+
+data$ID <- ids
+data$sample_type <- types # Timepoints
+data$orig.ident <- asy
+
+patient_num <- as.numeric(sub("Patient", "", data$ID))
+data$product <- ifelse(patient_num <= 19, "Axi", "Tisa")
+
+responders <- c(1, 2, 3, 4, 8, 11, 12, 13, 15, 17, 19, 21, 22, 26, 30, 32)
+data$response <- ifelse(patient_num %in% responders, "R", "NR")
+
+```
+
+```{r}
+data$pool <- data$orig.ident
+
+data$pool[data$orig.ident %in% c("Patient17-Infusion", "Patient22-Infusion", "Patient23-Infusion")] <- "A1"
+data$pool[data$orig.ident %in% c("Patient15-Infusion", "Patient18-Infusion", "Patient24-Infusion", "Patient31-Infusion")] <- "A2"
+data$pool[data$orig.ident %in% c("Patient16-Infusion", "Patient26-Infusion", "Patient28-Infusion")] <- "A3"
+data$pool[data$orig.ident %in% c("Patient15-Baseline", "Patient17-Baseline", "Patient22-Baseline", "Patient23-Baseline")] <- "A4"
+data$pool[data$orig.ident %in% c("Patient13-Infusion", "Patient19-Infusion", "Patient25-Baseline", "Patient30-Infusion")] <- "B1"
+data$pool[data$orig.ident %in% c("Patient10-Infusion", "Patient11-Infusion", "Patient32-Infusion")] <- "B2"
+data$pool[data$orig.ident %in% c("Patient7-Infusion", "Patient8-Infusion", "Patient9-Infusion", "Patient27-Infusion")] <- "B3"
+data$pool[data$orig.ident %in% c("Patient13-Baseline", "Patient19-Baseline", "Patient25-Infusion", "Patient30-Baseline")] <- "B4"
+data$pool[data$orig.ident %in% c("Patient8-Baseline", "Patient9-Baseline", "Patient10-Baseline", "Patient11-Baseline")] <- "B5"
+data$pool[data$orig.ident %in% c("Patient6-Baseline", "Patient18-Baseline", "Patient24-Baseline", "Patient31-Baseline")] <- "B6"
+data$pool[data$orig.ident %in% c("Patient16-D7", "Patient17-D7", "Patient28-D7")] <- "C1"
+data$pool[data$orig.ident %in% c("Patient6-D7", "Patient26-D7", "Patient31-D7")] <- "C2"
+data$pool[data$orig.ident %in% c("Patient7-D7", "Patient15-D7", "Patient27-D7", "Patient32-D7")] <- "E1"
+data$pool[data$orig.ident %in% c("Patient11-D7", "Patient18-D7", "Patient22-D7", "Patient30-D7")] <- "E2"
+data$pool[data$orig.ident %in% c("Patient10-D7", "Patient19-D7", "Patient23-D7", "Patient25-D7")] <- "G1"
+data$pool[data$orig.ident %in% c("Patient8-D7", "Patient9-D7", "Patient24-D7")] <- "G2"
+```
+```{r}
+# Write as single matrix the final data makes faster the further analysis because of RAM usage
+write_matrix_dir(data[["RNA"]]$counts, "./Single") 
+
+# Matrix of the object get deleted before saveRDS because of storage efficiency
+data@assays$RNA@layers$counts <- NULL
+saveRDS(data, "data.rds")
+
+#mat <- open_matrix_dir("./Single")
+#data <- readRDS("data.rds")
+#data[["RNA"]]$counts <- mat
+
+```
+
+
+

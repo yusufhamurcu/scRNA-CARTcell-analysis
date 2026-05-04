@@ -1,0 +1,33 @@
+```{r}
+suppressPackageStartupMessages(library(Seurat))
+suppressPackageStartupMessages(library(BPCells))
+suppressPackageStartupMessages(library(scDblFinder))
+suppressPackageStartupMessages(library(SingleCellExperiment))
+suppressPackageStartupMessages(library(harmony))
+
+data <- readRDS("data_after_pca.rds")
+```
+
+```{r}
+data <- RunUMAP(data, dims = 1:30, return.model = TRUE)
+DimPlot(data, group.by = "ID")
+DimPlot(data, group.by = "sample_type")
+DimPlot(data, group.by = "pool")
+
+# Harmony integration var used pool metadata for getting rid of technical batch effect 
+data <- RunHarmony(data, group.by.vars = "pool")
+
+data <- RunUMAP(data, reduction = "harmony", dims = 1:30, return.model = TRUE)
+
+DimPlot(data, group.by = "sample_type")
+DimPlot(data, group.by = "ID")
+DimPlot(data, group.by = "pool")
+
+
+data <- FindNeighbors(data, reduction = "harmony" ,dims = 1:30)
+data <- FindClusters(data, resolution = 0.5)
+
+#saveRDS(data, "data_after_harmony.rds")
+
+
+```

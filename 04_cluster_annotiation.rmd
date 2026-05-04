@@ -1,0 +1,103 @@
+```{r}
+suppressPackageStartupMessages(library(Seurat))
+suppressPackageStartupMessages(library(BPCells))
+suppressPackageStartupMessages(library(ggplot2))
+suppressPackageStartupMessages(library(CIPR))
+
+
+
+data <- readRDS("data_after_harmony.rds")
+```
+
+
+```{r}
+DimPlot(data, group.by = "seurat_clusters", label = TRUE)
+
+FeaturePlot(data, 
+            features = c("CD3E", "CD8A", "CD4", "NCAM1", 
+                         "CD14", "CD19", "FOXP3", "PPBP"),
+            ncol = 4)
+
+VlnPlot(data, features = c("nFeature_RNA", "nCount_RNA", "percent.mt"),
+        idents = c("17", "21", "24"))
+
+FeaturePlot(data, 
+            features = c("CD3E", "LAG3", "MKI67", "GZMB",
+                         "CD8A", "SELL", "IL2RA", "NKG7"),
+            ncol = 4)
+
+FeaturePlot(data, features = c("CD4","FOXP3"), order = TRUE)
+
+```
+
+
+```{r}
+
+allmarkers <- FindAllMarkers(data)
+
+saveRDS(allmarkers, "findallmarkers_results.rds")
+
+# CIPR used instead of SingleR because of both compatibility and speed
+CIPR(input_dat = allmarkers,
+     comp_method = "logfc_dot_product", 
+     reference = "hpca", 
+     plot_ind = F,
+     plot_top = F)
+
+CIPR(input_dat = allmarkers,
+     comp_method = "logfc_dot_product", 
+     reference = "blueprint", 
+     plot_ind = F,
+     plot_top = F)
+
+
+
+```
+
+```{r}
+# Yescarta and Kymriah are the transgenes that is marker of CART cells
+final_markers <- c(
+  "CD3E", "CD4", "CD8A", "CD8B",      
+  "FOXP3", "IL2RA",                   
+  "TCF7", "CCR7", "SELL", "LEF1",     
+  "GZMB", "PRF1", "NKG7",             
+  "PDCD1", "LAG3", "HAVCR2", "TIGIT", 
+  "MKI67", "TOP2A",                   
+  "CD14", "LYZ", "FCGR3A",            
+  "MS4A1", "Yescarta", "Kymriah"                            
+)
+
+DotPlot(data, features = final_markers, dot.scale = 8) + 
+  RotatedAxis() +
+  scale_colour_gradient2(low = "blue", mid = "white", high = "red") +
+  theme(axis.text.x = element_text(size = 9, face = "bold"),
+        axis.text.y = element_text(size = 9))
+```
+
+```{r}
+new_cluster_ids <- c("00_Naive_T", "01_Monocyte", "02_CD8_Tem", "03_T_active", "04_NK_T_like", 
+                     "05_Pro_T", "06_Pro_T", "07_CD16_Monocyte", "08_Treg", "09_T_em", 
+                     "10_Monocyte", "11_T_active", "12_Monocyte", "13_Monocyte", "14_T_rest", 
+                     "15_Pro_CAR_T", "16_Monocyte", "17_B_Naive", "18_Monocyte", "19_Monocyte", 
+                     "20_Monocyte", "21_T_cm", "22_T_em", "23_CD8_Tem", "24_CD4_Th")
+
+names(new_cluster_ids) <- levels(data)
+data <- RenameIdents(data, new_cluster_ids)
+data$cluster <- data@active.ident
+
+DimPlot(data, group.by = "cluster", label = T)
+```
+
+```{r}
+t_cells <- subset(data, idents = c("00_Naive_T", "02_CD8_Tem", "03_T_active", "04_NK_T_like", 
+                                   "05_Pro_T", "06_Pro_T", "08_Treg", "09_T_em", 
+                                   "11_T_active", "14_T_rest", "15_Pro_CAR_T",
+                                   "21_T_cm", "22_T_em", "23_CD8_Tem", "24_CD4_Th"))
+
+write_matrix_dir(t_cells[["RNA"]]$counts, "./t_cells")
+mat <- open_matrix_dir("t_cells/")
+t_cells[["RNA"]]$counts <- mat
+
+
+saveRDS(t_cells, "t_cells.rds")
+```

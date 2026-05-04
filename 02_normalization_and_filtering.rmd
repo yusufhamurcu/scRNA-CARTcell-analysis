@@ -1,0 +1,64 @@
+
+```{r}
+suppressPackageStartupMessages(library(Seurat))
+suppressPackageStartupMessages(library(BPCells))
+suppressPackageStartupMessages(library(scDblFinder))
+suppressPackageStartupMessages(library(SingleCellExperiment))
+suppressPackageStartupMessages(library(harmony))
+```
+```{r}
+mat <- open_matrix_dir("./Single")
+data <- readRDS("data.rds")
+data[["RNA"]]$counts <- mat
+rm(mat)
+```
+
+```{r}
+data[["percent.mt"]] <- PercentageFeatureSet(data, pattern = "^MT-")
+
+plot1 <- FeatureScatter(data, feature1 = "nCount_RNA", feature2 = "percent.mt")
+plot2 <- FeatureScatter(data, feature1 = "nCount_RNA", feature2 = "nFeature_RNA")
+
+data <- subset(data, subset = nCount_RNA > 1000 & nFeature_RNA > 200 & percent.mt < 25)
+
+# Matrix get converted 2 times because scDblFinder is not work with BPCells 
+# So we get matrix on RAM then convert the accepted format
+dbl_results <- lapply(unique(data$orig.ident), function(s) {
+  sub <- subset(data, subset = orig.ident == s)
+  mat <- as(as(sub[["RNA"]]$counts[], "dgCMatrix"), "CsparseMatrix")
+  sce <- SingleCellExperiment(
+    assays = list(counts = mat),
+    colData = sub@meta.data
+)
+  sce <- scDblFinder(sce)
+  data.frame(cell = colnames(sce), class = sce$scDblFinder.class)
+})
+
+all_results <- do.call(rbind, dbl_results)
+
+data$scDblFinder.class <- all_results$class[match(colnames(data), all_results$cell)]
+table(data$scDblFinder.class)
+
+data <- subset(data, subset = scDblFinder.class == "singlet")
+
+write_matrix_dir(data[["RNA"]]$counts, "./Single_filtered")
+data@assays$RNA@layers$counts <- NULL
+saveRDS(data, "data_filtered.rds")
+
+
+```
+```{r}
+# LogNormalization used instead of SCTransform because of the compatibility with on disk matrix
+data <- NormalizeData(data, normalization.method = "LogNormalize")
+
+data <- FindVariableFeatures(data)
+VariableFeaturePlot(data)
+
+data <- ScaleData(data, features = VariableFeatures(data))
+
+data <- RunPCA(data, features = VariableFeatures(data))
+
+#saveRDS(data, "data_after_pca.rds")
+
+ElbowPlot(data, ndims = 50)
+```

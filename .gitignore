@@ -1,0 +1,16 @@
+﻿# Data Folders
+GSE197268/
+Matrixes/
+Single/
+Single_filtered/
+t_cells/
+
+# RDS files
+*.rds
+
+# CSV files
+cluster_markers.csv
+
+# OS
+Thumbs.db
+.DS_Store

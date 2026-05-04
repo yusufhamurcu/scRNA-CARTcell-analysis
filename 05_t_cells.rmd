@@ -1,0 +1,86 @@
+
+```{r}
+suppressPackageStartupMessages(library(BPCells))
+suppressPackageStartupMessages(library(Seurat))
+suppressPackageStartupMessages(library(harmony))
+```
+```{r}
+t_cells <- readRDS("t_cells.rds")
+
+# All workflow get repeated on t_cells for having closer look into cells
+t_cells <- NormalizeData(t_cells, normalization.method = "LogNormalize")
+t_cells <- FindVariableFeatures(t_cells)
+
+t_cells <- ScaleData(t_cells, features = VariableFeatures(t_cells))
+
+t_cells <- RunPCA(t_cells, features = VariableFeatures(object = t_cells))
+ElbowPlot(t_cells, ndims = 50)
+
+t_cells <- RunUMAP(t_cells, dims = 1:30) 
+
+#saveRDS(t_cells, "t_cells_after_pca.rds")
+
+# Technical batch effect were out on previous harmony integration
+# Here we are getting rid of personal differences that causes batch effect
+t_cells <- RunHarmony(t_cells, group.by.vars = "ID")
+t_cells <- RunUMAP(t_cells, reduction = "harmony", dims = 1:30, return.model = TRUE)
+
+t_cells <- FindNeighbors(t_cells, reduction = "harmony", dims = 1:30)
+t_cells <- FindClusters(t_cells, resolution = 0.5)
+```
+```{r}
+t_cells$car <- ifelse(
+  FetchData(t_cells, vars = "Yescarta") > 0 |
+  FetchData(t_cells, vars = "Kymriah") > 0,
+  "CART", "non-CAR")
+```
+
+```{r}
+t_cells$agr_clusters <- substring(Idents(t_cells), first = 4)
+```
+```{r}
+DimPlot(t_cells, group.by = "cluster", label = T)
+DimPlot(t_cells, group.by = "ID")
+DimPlot(t_cells, group.by = "sample_type")
+
+FeaturePlot(t_cells, 
+            features = c("CD3E", "LAG3", "MKI67", "GZMB",
+                         "CD8A", "SELL", "IL2RA", "NKG7"),
+            ncol = 4)
+
+#saveRDS(t_cells, "t_cells_after_harmony.rds")
+
+```
+```{r}
+final_marker <- c(
+  "CD3E", "CD4", "CD8A", "CD8B", "FOXP3", "IL2RA", 
+  "CCR7", "SELL", "LEF1", "TCF7", 
+  "GZMB", "PRF1", "NKG7", "GNLY", "FASLG",
+  "IFNG", "TNF", "IL2",
+  "PDCD1", "LAG3", "HAVCR2", "TIGIT", "TOX", "EOMES", "TBX21",
+  "LDHA", "GAPDH", "PCK2", "SLC2A1",
+  "MKI67", "TOP2A",
+  "Yescarta", "Kymriah"
+)
+
+DotPlot(t_cells, features = final_marker, dot.scale = 8) + 
+  RotatedAxis() +
+  theme(axis.text.x = element_text(size = 10, face = "bold")) +
+  scale_colour_gradient2(low = "blue", mid = "white", high = "red") +
+  labs(title = "Comprehensive T-Cell Functional Profile", 
+       subtitle = "300k Cells - CAR-T Exhaustion & Metabolism Analysis")
+
+```
+
+```{r}
+t_cells <- subset(t_cells, idents = c(11, 16, 17, 18), invert = TRUE)
+
+new_cluster_ids <- c("00_Naive_T", "01_CD8_Tem", "02_CD4_Tcm", "03_CD4_Pro_T", "04_CD4_Th_active", 
+                     "05_DN_cytotoxic_T", "06_CD4_Pro_Tact_early", "07_CD8_Tact_pre-ex", "08_CD8_Tef", "09_CD8_T_rest", "10_CD4_Pro_Tact_stressed", "12_CD8_Pro_CARTact", "13_Treg", "14_CD8_Pro_T_cytotoxic", "15_CD8_terminal", "19_Stem-like_Naive")
+
+names(new_cluster_ids) <- levels(t_cells)
+t_cells <- RenameIdents(t_cells, new_cluster_ids)
+t_cells$t_cluster <- t_cells@active.ident
+
+DimPlot(t_cells, group.by = "t_cluster", label = T)
+```
